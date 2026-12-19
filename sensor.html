@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PulseZero Vehicle Sensor</title>
+  <style>
+    body { background: #0b0f19; color: white; font-family: sans-serif; text-align: center; padding: 30px; }
+    .btn { padding: 18px 35px; font-size: 18px; font-weight: bold; border: none; border-radius: 10px; cursor: pointer; margin-top: 20px; width: 100%; max-width: 320px; }
+    #startBtn { background: #2563eb; color: white; }
+    #testCrashBtn { background: #dc2626; color: white; margin-top: 15px; }
+    #status { margin-top: 25px; font-size: 16px; color: #38bdf8; }
+    .box { background: #1e293b; padding: 20px; border-radius: 12px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h2>PULSEZERO • Vehicle Edge-AI</h2>
+  <p style="color:#94a3b8;">Phone Sensor Telemetry Node</p>
+
+  <div class="box">
+    <p id="gforceText">Current Force: 0.0 G</p>
+    <p id="gpsText">GPS: Waiting...</p>
+  </div>
+
+  <button id="startBtn" class="btn">1. Start Live Sensor</button>
+  <button id="testCrashBtn" class="btn">2. Manual SOS Trigger</button>
+
+  <p id="status">Tap "Start Live Sensor" and shake phone hard to test crash.</p>
+
+  <script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import { getDatabase, ref, set } from "https://gstatic.com";
+
+    // UNGA FIREBASE CONFIG INGA PASTE PANNUNGA
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      databaseURL: "YOUR_DATABASE_URL",
+      projectId: "YOUR_PROJECT_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    let currentLat = 12.9915; // Default IIT Madras Lat
+    let currentLng = 80.2337; // Default IIT Madras Lng
+    let alertSent = false;
+
+    function sendCrashAlert(forceValue, source) {
+      if (alertSent) return;
+      alertSent = true;
+      document.getElementById("status").innerHTML = "🚨 <b style='color:#ef4444;'>CRASH DETECTED! Sending to 108 Dashboard...</b>";
+
+      set(ref(db, 'pulsezero/live_alert'), {
+        status: "CRASH_DETECTED",
+        gForce: forceValue,
+        lat: currentLat,
+        lng: currentLng,
+        source: source,
+        timestamp: new Date().toLocaleTimeString()
+      });
+
+      setTimeout(() => { alertSent = false; }, 5000);
+    }
+
+    document.getElementById("startBtn").onclick = async () => {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        await DeviceMotionEvent.requestPermission();
+      }
+
+      navigator.geolocation.watchPosition((pos) => {
+        currentLat = pos.coords.latitude.toFixed(5);
+        currentLng = pos.coords.longitude.toFixed(5);
+        document.getElementById("gpsText").innerText = `GPS: ${currentLat}, ${currentLng}`;
+      });
+
+      document.getElementById("status").innerText = "✅ Monitoring Active! Shake phone hard to simulate crash.";
+
+      window.addEventListener("devicemotion", (event) => {
+        let acc = event.accelerationIncludingGravity;
+        if (!acc) return;
+        let totalForce = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2) / 9.8;
+        document.getElementById("gforceText").innerText = `Current Force: ${totalForce.toFixed(2)} G`;
+
+        if (totalForce > 2.8) {
+          sendCrashAlert(totalForce.toFixed(2) + " G", "Phone Edge-AI Sensor");
+        }
+      });
+    };
+
+    document.getElementById("testCrashBtn").onclick = () => {
+      sendCrashAlert("4.50 G", "Manual Emergency Trigger");
+    };
+  </script>
+</body>
+</html>
